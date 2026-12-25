@@ -1,0 +1,64 @@
+# Torque ephemeral environments
+
+`blueprints/microservices-demo.yaml` is a [Quali Torque](https://docs.qtorque.io)
+blueprint that deploys Online Boutique into its own Kubernetes namespace.
+`.github/workflows/torque-ephemeral.yaml` uses it to test pull requests against
+a real running environment.
+
+## Blueprint flow
+
+Every microservice is a separate Helm release of `helm-chart/` (starting from
+`torque/values/none.yaml`, where every service is disabled), deployed in
+call-graph order. Services with no dependencies deploy in parallel:
+
+```text
+prepare --+-- productcatalogservice --+-- recommendationservice --+
+          +-- currencyservice --------+                           |
+          +-- shippingservice --------+                           |
+          +-- emailservice -----------+-- checkoutservice --------+-- frontend --+-- loadgenerator
+          +-- paymentservice ---------+                           |              +-- smoke
+          +-- cartservice + redis ----+                           |
+          +-- adservice ------------------------------------------+
+```
+
+Every service has its own `<service>_tag` input; an empty value falls back to
+`image_tag`. The chart reads it as `<service>.imageTag`. Because each service is
+its own grain, a Torque environment update can change one service's tag and
+redeploy only that service.
+
+## Workflow
+
+1. `torque/scripts/plan-builds.sh` compares the branch with its base and
+   builds only the services listed in `torque/components.txt` whose sources
+   changed, plus any service that has no baseline image yet.
+2. Pushes to `demo-baseline-v1` also tag what they build as `baseline`. Pull
+   requests deploy their own images for the services they changed and the
+   baseline images for everything else.
+3. The workflow starts the environment, browses the store, adds a product to
+   the cart and places an order, then ends the environment unless
+   `keep_environment` is set on a manual run.
+
+## One-time setup
+
+- In Torque, connect this repository to a space under
+  **Automation > Repositories** with the name `microservices-demo`, and make
+  sure a Kubernetes agent is attached to the space.
+- In GitHub, add these settings to the repository:
+
+| Kind     | Name                | Value                                                    |
+|----------|---------------------|----------------------------------------------------------|
+| Secret   | `TORQUE_TOKEN`      | Torque long-term API token                               |
+| Variable | `TORQUE_SPACE`      | Torque space name                                        |
+| Variable | `TORQUE_AGENT`      | Torque Kubernetes agent name                             |
+| Variable | `TORQUE_REPOSITORY` | Optional, repository name in Torque if not the default   |
+
+The cluster pulls images with the deploy job's own `GITHUB_TOKEN`, which is
+limited to this repository's packages and expires when the job ends, so no
+long-lived registry token is stored anywhere. If the GHCR packages are public,
+the pull secret is not needed at all.
+
+The workflow is skipped while `TORQUE_SPACE` is unset. Run it once on
+`demo-baseline-v1` (push or manual run) to publish the baseline images.
+
+The cluster must be able to provision `LoadBalancer` services so the runner
+can reach the store; the environment's `app_url` output holds the address.

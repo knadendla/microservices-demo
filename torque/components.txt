@@ -1,0 +1,12 @@
+# <name> <source paths> <image> <blueprint input>
+adservice              src/adservice/              adservice              adservice_tag
+cartservice            src/cartservice/            cartservice            cartservice_tag
+checkoutservice        src/checkoutservice/        checkoutservice        checkoutservice_tag
+currencyservice        src/currencyservice/        currencyservice        currencyservice_tag
+emailservice           src/emailservice/           emailservice           emailservice_tag
+frontend               src/frontend/               frontend               frontend_tag
+loadgenerator          src/loadgenerator/          loadgenerator          loadgenerator_tag
+paymentservice         src/paymentservice/         paymentservice         paymentservice_tag
+productcatalogservice  src/productcatalogservice/  productcatalogservice  productcatalogservice_tag
+recommendationservice  src/recommendationservice/  recommendationservice  recommendationservice_tag
+shippingservice        src/shippingservice/        shippingservice        shippingservice_tag

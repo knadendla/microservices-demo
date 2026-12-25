@@ -1,0 +1,25 @@
+# Every service starts disabled; each Torque grain enables exactly one.
+serviceAccounts:
+  create: false
+adService:
+  create: false
+cartService:
+  create: false
+checkoutService:
+  create: false
+currencyService:
+  create: false
+emailService:
+  create: false
+frontend:
+  create: false
+loadGenerator:
+  create: false
+paymentService:
+  create: false
+productCatalogService:
+  create: false
+recommendationService:
+  create: false
+shippingService:
+  create: false

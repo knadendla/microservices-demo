@@ -1,0 +1,361 @@
+spec_version: 2
+description: >-
+  Ephemeral Online Boutique on Kubernetes. Every microservice is its own Helm
+  release of the repo's helm-chart, deployed in call-graph order (independent
+  services in parallel), so a single service can be updated in place. Each
+  service's image tag is its own input; an empty value falls back to image_tag.
+
+inputs:
+  agent:
+    type: agent
+    description: Torque agent (Kubernetes cluster) that hosts the environment
+  image_repository:
+    type: string
+    default: us-central1-docker.pkg.dev/google-samples/microservices-demo
+    description: Image repository; services are pulled as <repository>/<service>:<tag>
+  image_tag:
+    type: string
+    default: v0.10.8
+    description: Tag used by any service whose own tag input is empty
+  registry_username:
+    type: string
+    default: ""
+    description: Registry user for private images (leave empty for public images)
+  registry_password:
+    type: string
+    sensitive: true
+    default: ""
+    description: Registry token with read:packages (leave empty for public images)
+  adservice_tag:
+    type: string
+    default: ""
+    description: Image tag for adservice; empty uses image_tag
+  cartservice_tag:
+    type: string
+    default: ""
+    description: Image tag for cartservice; empty uses image_tag
+  checkoutservice_tag:
+    type: string
+    default: ""
+    description: Image tag for checkoutservice; empty uses image_tag
+  currencyservice_tag:
+    type: string
+    default: ""
+    description: Image tag for currencyservice; empty uses image_tag
+  emailservice_tag:
+    type: string
+    default: ""
+    description: Image tag for emailservice; empty uses image_tag
+  frontend_tag:
+    type: string
+    default: ""
+    description: Image tag for frontend; empty uses image_tag
+  loadgenerator_tag:
+    type: string
+    default: ""
+    description: Image tag for loadgenerator; empty uses image_tag
+  paymentservice_tag:
+    type: string
+    default: ""
+    description: Image tag for paymentservice; empty uses image_tag
+  productcatalogservice_tag:
+    type: string
+    default: ""
+    description: Image tag for productcatalogservice; empty uses image_tag
+  recommendationservice_tag:
+    type: string
+    default: ""
+    description: Image tag for recommendationservice; empty uses image_tag
+  shippingservice_tag:
+    type: string
+    default: ""
+    description: Image tag for shippingservice; empty uses image_tag
+
+outputs:
+  app_url:
+    kind: link
+    quick: true
+    value: '{{ .grains.frontend.scripts.post-helm-install.outputs.url }}'
+  namespace:
+    value: 'boutique-{{ envId | downcase }}'
+
+grains:
+  prepare:
+    kind: shell
+    spec:
+      agent:
+        name: '{{ .inputs.agent }}'
+      env-vars:
+        - NAMESPACE: 'boutique-{{ envId | downcase }}'
+        - REGISTRY_USERNAME: '{{ .inputs.registry_username }}'
+        - REGISTRY_PASSWORD: '{{ .inputs.registry_password }}'
+      activities:
+        deploy:
+          commands:
+            - name: namespace
+              command: >-
+                kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f - &&
+                if [ -n "$REGISTRY_PASSWORD" ]; then
+                kubectl -n "$NAMESPACE" create secret docker-registry ghcr-pull --docker-server=ghcr.io
+                --docker-username="$REGISTRY_USERNAME" --docker-password="$REGISTRY_PASSWORD"
+                --dry-run=client -o yaml | kubectl apply -f - &&
+                kubectl -n "$NAMESPACE" patch serviceaccount default
+                -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}' ;
+                fi
+        destroy:
+          commands:
+            - 'kubectl delete namespace "$NAMESPACE" --ignore-not-found --wait=false'
+
+  productcatalogservice:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - productCatalogService.create: 'true'
+        - productCatalogService.imageTag: '{{ .inputs.productcatalogservice_tag }}'
+
+  currencyservice:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - currencyService.create: 'true'
+        - currencyService.imageTag: '{{ .inputs.currencyservice_tag }}'
+
+  shippingservice:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - shippingService.create: 'true'
+        - shippingService.imageTag: '{{ .inputs.shippingservice_tag }}'
+
+  emailservice:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - emailService.create: 'true'
+        - emailService.imageTag: '{{ .inputs.emailservice_tag }}'
+
+  paymentservice:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - paymentService.create: 'true'
+        - paymentService.imageTag: '{{ .inputs.paymentservice_tag }}'
+
+  adservice:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - adService.create: 'true'
+        - adService.imageTag: '{{ .inputs.adservice_tag }}'
+
+  cartservice:
+    kind: helm
+    depends-on: prepare
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - cartService.create: 'true'
+        - cartService.imageTag: '{{ .inputs.cartservice_tag }}'
+
+  recommendationservice:
+    kind: helm
+    depends-on: productcatalogservice
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - recommendationService.create: 'true'
+        - recommendationService.imageTag: '{{ .inputs.recommendationservice_tag }}'
+
+  checkoutservice:
+    kind: helm
+    depends-on: productcatalogservice, shippingservice, currencyservice, cartservice, emailservice, paymentservice
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - checkoutService.create: 'true'
+        - checkoutService.imageTag: '{{ .inputs.checkoutservice_tag }}'
+
+  frontend:
+    kind: helm
+    depends-on: productcatalogservice, currencyservice, cartservice, recommendationservice, shippingservice, checkoutservice, adservice
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - frontend.create: 'true'
+        - frontend.imageTag: '{{ .inputs.frontend_tag }}'
+      scripts:
+        post-helm-install:
+          source:
+            store: microservices-demo
+            path: torque/scripts/get-service-url.sh
+          arguments: 'boutique-{{ envId | downcase }} frontend-external 80'
+          outputs:
+            - url
+
+  loadgenerator:
+    kind: helm
+    depends-on: frontend
+    spec:
+      source:
+        store: microservices-demo
+        path: helm-chart
+      values-files:
+        - source:
+            store: microservices-demo
+            path: torque/values/none.yaml
+      agent:
+        name: '{{ .inputs.agent }}'
+      target-namespace: 'boutique-{{ envId | downcase }}'
+      command-arguments: '--wait --timeout 15m'
+      inputs:
+        - images.repository: '{{ .inputs.image_repository }}'
+        - images.tag: '{{ .inputs.image_tag }}'
+        - loadGenerator.create: 'true'
+        - loadGenerator.imageTag: '{{ .inputs.loadgenerator_tag }}'
+
+  smoke:
+    kind: shell
+    depends-on: frontend
+    spec:
+      agent:
+        name: '{{ .inputs.agent }}'
+      env-vars:
+        - STORE: 'http://frontend.boutique-{{ envId | downcase }}.svc.cluster.local'
+      activities:
+        deploy:
+          commands:
+            - 'curl -fsS --retry 30 --retry-delay 10 --retry-all-errors -o /dev/null "$STORE/_healthz"'
+            - 'curl -fsS --retry 10 --retry-delay 10 --retry-all-errors -o /dev/null "$STORE/"'
+            - 'curl -fsS --retry 10 --retry-delay 10 --retry-all-errors -o /dev/null "$STORE/product/OLJCESPC7Z"'
