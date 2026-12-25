@@ -1,0 +1,121 @@
+# Devin repository blueprint for microservices-demo (Online Boutique)
+#
+# Git-backed blueprint. Devin syncs this file from the repo's DEFAULT branch
+# only, so set the fork's default branch to demo-baseline-v1. Then in Devin:
+# Settings > Environment > Blueprints > add the repo (source: Git), and on the
+# Advanced tab enable "Run on every commit" (GitHub.com only); otherwise press
+# Sync after each change to this file.
+# Docs: https://docs.devin.ai/onboard-devin/environment/git-backed-blueprints
+#       https://docs.devin.ai/onboard-devin/environment/blueprint-reference
+#
+# Toolchain matches the service Dockerfiles and .github/workflows/ci-*.yaml:
+# Go 1.27, .NET 11, Node 26, Python 3.15, JDK 25 (adservice targets Java 21),
+# plus Docker, kind, kubectl and Skaffold v2.26.0 to deploy locally.
+
+initialize: |
+  set -eux
+  BIN="$HOME/.local/bin"
+  mkdir -p "$BIN"
+  ARCH=$(dpkg --print-architecture)   # amd64 | arm64
+
+  # 1. Language toolchains via mise
+  curl -fsSL https://mise.run | sh
+  export PATH="$BIN:$HOME/.local/share/mise/shims:$HOME/.dotnet:$PATH"
+  echo "export PATH=\"$BIN:$HOME/.local/share/mise/shims:$HOME/.dotnet:\$PATH\"" \
+    | sudo tee /etc/profile.d/devtools.sh >/dev/null
+  echo "PATH=$BIN:$HOME/.local/share/mise/shims:$HOME/.dotnet:$PATH" >> "$ENVRC"
+  echo "DOTNET_ROOT=$HOME/.dotnet" >> "$ENVRC"
+  mise use -g go@1.27 node@26 python@3.15 java@temurin-25
+  go version && node --version && python --version && java -version
+
+  # 2. .NET 11 SDK (cartservice)
+  curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 11.0
+  "$HOME/.dotnet/dotnet" --version
+
+  # 3. Docker: preinstalled on Devin's default image; installed on minimal ones.
+  if ! command -v docker >/dev/null 2>&1; then
+    curl -fsSL https://get.docker.com | sudo sh
+  fi
+  sudo usermod -aG docker "$USER" || true
+  sudo systemctl enable --now docker || sudo service docker start || true
+
+  # 4. Kubernetes tooling for local deploys
+  curl -fsSL -o "$BIN/kind" "https://kind.sigs.k8s.io/dl/latest/kind-linux-$ARCH"
+  curl -fsSL -o "$BIN/kubectl" \
+    "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/$ARCH/kubectl"
+  curl -fsSL -o "$BIN/skaffold" \
+    "https://storage.googleapis.com/skaffold/releases/v2.26.0/skaffold-linux-$ARCH"
+  chmod +x "$BIN/kind" "$BIN/kubectl" "$BIN/skaffold"
+  kind version && kubectl version --client && skaffold version
+
+maintenance: |
+  set -eux
+  # Dependencies only; runs on every build from the repo root.
+  for svc in checkoutservice frontend productcatalogservice shippingservice; do
+    (cd "src/$svc" && go mod download)
+  done
+  dotnet restore src/cartservice/
+  (cd src/currencyservice && npm ci)
+  (cd src/paymentservice && npm ci)
+  (cd src/adservice && ./gradlew --no-daemon -q dependencies) || true
+
+knowledge:
+  - name: architecture
+    contents: |
+      Online Boutique: 11 gRPC microservices plus redis-cart, contracts in
+      protos/demo.proto. Go: frontend, checkout, productcatalog, shipping.
+      C#: cartservice. Node: currency, payment. Python: email, recommendation,
+      loadgenerator (Locust). Java: adservice. Deploy manifests live in
+      kubernetes-manifests/ (skaffold), kustomize/ and helm-chart/.
+      After changing protos/demo.proto, rerun each service's genproto.sh.
+
+  - name: build
+    contents: |
+      Go:     cd src/<svc> && go build ./...
+      C#:     dotnet build src/cartservice/
+      Java:   cd src/adservice && ./gradlew --no-daemon installDist
+      Images: skaffold build (all), or docker build src/<svc>
+              (cartservice Dockerfile is in src/cartservice/src).
+
+  - name: lint
+    contents: |
+      Go: gofmt -l . must print nothing; go vet ./... per Go service.
+      Java: cd src/adservice && ./gradlew --no-daemon spotlessCheck
+      (googleJavaFormat). Match the existing style elsewhere.
+
+  - name: test
+    contents: |
+      Same as CI (.github/workflows/ci-pr.yaml):
+        for s in checkoutservice shippingservice productcatalogservice frontend; do
+          (cd src/$s && go test ./...); done
+        dotnet test src/cartservice/
+      Known gaps at baseline: currency, payment, email, recommendation and
+      adservice have no unit tests (npm test is a placeholder that exits 1).
+
+  - name: run
+    contents: |
+      Deploy the current branch to a local kind cluster:
+        kind create cluster --name boutique   # once
+        skaffold run                          # first build ~20 min
+        kubectl wait --for=condition=available --timeout=900s deployment --all
+        kubectl port-forward deployment/frontend 8080:8080
+      UI: http://localhost:8080. Logs: kubectl logs deploy/<svc> -c server
+      Stop: skaffold delete. Reset: kind delete cluster --name boutique
+
+  - name: smoke-test
+    contents: |
+      Mirrors CI. With the app deployed, restart the load generator and check
+      its Locust stats have no errors:
+        kubectl delete pod -l app=loadgenerator
+        sleep 60
+        kubectl logs -l app=loadgenerator -c main | grep Aggregated | tail -n 1
+      Column 2 is the request count (needs > 50), column 3 the failures
+      (must be 0).
+
+  - name: definition-of-done
+    contents: |
+      Before opening a PR: Go and C# unit tests pass, gofmt is clean, the
+      branch is deployed to kind with every deployment available, and the
+      load-generator smoke test shows 0 failures. Paste the command output
+      into the PR. Open the PR against demo-baseline-v1 and leave it unmerged.
+      Never push to main or demo-baseline-v1.
