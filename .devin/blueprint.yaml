@@ -99,8 +99,9 @@ knowledge:
         kind create cluster --name boutique   # once
         skaffold run                          # first build ~20 min
         kubectl wait --for=condition=available --timeout=900s deployment --all
-        kubectl port-forward deployment/frontend 8080:8080
-      UI: http://localhost:8080. Logs: kubectl logs deploy/<svc> -c server
+        kubectl port-forward deployment/frontend 8090:8080 >/tmp/pf.log 2>&1 &
+      UI: http://localhost:8090 (the port the issues' env-tests commands use).
+      Logs: kubectl logs deploy/<svc> -c server
       Stop: skaffold delete. Reset: kind delete cluster --name boutique
 
   - name: smoke-test
@@ -116,7 +117,9 @@ knowledge:
   - name: definition-of-done
     contents: |
       Before opening a PR: Go and C# unit tests pass, gofmt is clean, the
-      branch is deployed to kind with every deployment available, and the
-      load-generator smoke test shows 0 failures. Paste the command output
+      branch is deployed to kind with every deployment available, the
+      load-generator smoke test shows 0 failures, and the env-tests command
+      from the issue's regression commands passes against
+      http://localhost:8090. Paste the command output and the env-tests summary
       into the PR. Open the PR against demo-baseline-v1 and leave it unmerged.
       Never push to main or demo-baseline-v1.
