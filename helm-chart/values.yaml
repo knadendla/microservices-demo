@@ -19,6 +19,7 @@
 images:
   repository: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo
   # Overrides the image tag whose default is the chart appVersion.
+  # Each service can also set its own <service>.imageTag, which takes precedence.
   tag: ""
 
 serviceAccounts:
