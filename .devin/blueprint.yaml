@@ -49,13 +49,12 @@ initialize: |
   chmod +x "$BIN/kind" "$BIN/kubectl" "$BIN/skaffold"
   kind version && kubectl version --client && skaffold version
 
-  # 5. Prebuilt testing image (Playwright 1.65.2 with browsers) from
+  # 5. Prebuilt testing image (Playwright 1.65.2 with Chromium) from
   #    devin-base-images-tools, used by the env-tests in every issue. Pulled once
-  #    into the snapshot and checked offline. Override with DEVIN_TESTING_IMAGE.
+  #    into the snapshot; CI verifies it before publishing. Override with
+  #    DEVIN_TESTING_IMAGE.
   testing_image="${DEVIN_TESTING_IMAGE:-ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble}"
   sudo docker pull "$testing_image"
-  sudo docker run --rm --init --shm-size=1g --network none "$testing_image" \
-    python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/testing/mise.toml
 
 maintenance: |
   set -eux
