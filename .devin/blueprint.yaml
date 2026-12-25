@@ -49,6 +49,14 @@ initialize: |
   chmod +x "$BIN/kind" "$BIN/kubectl" "$BIN/skaffold"
   kind version && kubectl version --client && skaffold version
 
+  # 5. Prebuilt testing image (Playwright 1.65.2 with browsers) from
+  #    devin-base-images-tools, used by the env-tests in every issue. Pulled once
+  #    into the snapshot and checked offline. Override with DEVIN_TESTING_IMAGE.
+  testing_image="${DEVIN_TESTING_IMAGE:-ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble}"
+  sudo docker pull "$testing_image"
+  sudo docker run --rm --init --shm-size=1g --network none "$testing_image" \
+    python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/testing/mise.toml
+
 maintenance: |
   set -eux
   # Dependencies only; runs on every build from the repo root.
@@ -59,6 +67,13 @@ maintenance: |
   (cd src/currencyservice && npm ci)
   (cd src/paymentservice && npm ci)
   (cd src/adservice && ./gradlew --no-daemon -q dependencies) || true
+  # env-tests next to the repo, where the issues' commands expect them. Not
+  # fatal, so the build still works if the test repo is unreachable.
+  if [ -d ../demo-verification-suite/.git ]; then
+    git -C ../demo-verification-suite pull -q --ff-only || true
+  else
+    git clone -q https://github.com/knadendla/demo-verification-suite ../demo-verification-suite || true
+  fi
 
 knowledge:
   - name: architecture
@@ -113,6 +128,17 @@ knowledge:
         kubectl logs -l app=loadgenerator -c main | grep Aggregated | tail -n 1
       Column 2 is the request count (needs > 50), column 3 the failures
       (must be 0).
+
+  - name: env-tests
+    contents: |
+      Every issue's regression commands end with the environment tests from
+      demo-verification-suite (cloned to ../demo-verification-suite). With the
+      app running, run the line from the issue, for example:
+        ../demo-verification-suite/env-tests/run-in-image.sh --repo microservices-demo --url http://localhost:8090 --components <changed>
+      It runs Playwright UI and API tests inside the prebuilt testing image
+      (already in this snapshot), so do not install Playwright or browsers on
+      the machine. Results: ../demo-verification-suite/env-tests/results/
+      (summary.md for the PR, html/ for details).
 
   - name: definition-of-done
     contents: |
