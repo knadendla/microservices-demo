@@ -197,6 +197,25 @@ jobs:
           path: cve-results
           retention-days: 30
 
+  cve-to-linear:
+    name: Report baseline security findings to Linear
+    needs: [plan, scan-images]
+    # Only when this run pushed new baseline images: the container scan and the repo's GitHub
+    # alerts go to its Linear project. Pull request builds never touch Linear.
+    if: >-
+      ${{ always() && needs.plan.outputs.update_baseline == 'true'
+      && (needs.scan-images.result == 'success' || needs.scan-images.result == 'failure') }}
+    permissions:
+      contents: read
+      security-events: read # code scanning alerts
+    uses: knadendla/demo-todo-items/.github/workflows/report-cves-to-linear.yml@b8c5fc54f1e47aaae2c11f6c3f62392b91b6e0c1  # main
+    with:
+      repo: microservices-demo
+      tools_ref: b8c5fc54f1e47aaae2c11f6c3f62392b91b6e0c1
+    secrets:
+      LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+      SECURITY_ALERTS_TOKEN: ${{ secrets.SECURITY_ALERTS_TOKEN }}
+
   environment:
     name: ${{ matrix.variant }} environment
     needs: [plan, build]
@@ -249,7 +268,7 @@ jobs:
       - name: Check out the environment test suite
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          repository: ${{ vars.ENV_TESTS_REPOSITORY || 'knadendla/devin-ai-demos' }}
+          repository: ${{ vars.ENV_TESTS_REPOSITORY || 'knadendla/demo-verification-suite' }}
           ref: ${{ vars.ENV_TESTS_REF || 'main' }}
           path: env-tests-src
           persist-credentials: false
