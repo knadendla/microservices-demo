@@ -2,7 +2,7 @@
 
 `blueprints/microservices-demo.yaml` is a [Quali Torque](https://docs.qtorque.io)
 blueprint that deploys Online Boutique into its own Kubernetes namespace.
-`.github/workflows/torque-ephemeral.yaml` uses it to test pull requests against
+`.github/workflows/end-to-end-app-flow.yaml` (which calls the shared `knadendla/demo-todo-items/.github/workflows/app-flow.yml`) uses it to test pull requests against
 a real running environment.
 
 ## Blueprint flow
@@ -29,10 +29,10 @@ redeploy only that service.
 ## Pipeline on demo-baseline-v1
 
 Every push to `demo-baseline-v1` (and a manual run with `rebuild_all`) runs the whole flow in
-`torque-ephemeral`:
+`end-to-end-app-flow`:
 
 1. **Plan**: which components changed (all with `rebuild_all`).
-2. **Unit tests** per component (`torque/scripts/unit-tests.sh`); a failure stops the build.
+2. **Unit tests** per component (`.github/scripts/unit-tests.sh`); a failure stops the build.
 3. **Build** each component's image (tagged with the run, e.g. `b42-1a2b3c4`).
 4. **CVE scan** with Trivy; findings and the repo's GitHub alerts go to its Linear project.
 5. **Tag** the images with the release version, e.g. `v2026.12.26-42`.
@@ -46,8 +46,8 @@ scan and the environment tests pass; they never promote or release.
 
 ## Workflow
 
-1. `torque/scripts/plan-builds.sh` compares the branch with its base and
-   builds only the services listed in `torque/components.txt` whose sources
+1. the shared `plan-builds.sh` (demo-todo-items `scripts/flow/`) compares the branch with its base and
+   builds only the services listed in `.github/scripts/components.txt` whose sources
    changed, plus any service that has no baseline image yet.
 2. Pushes to `demo-baseline-v1` also tag what they build as `baseline`. Pull
    requests deploy their own images for the services they changed and the
