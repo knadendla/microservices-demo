@@ -2,7 +2,7 @@
 
 `blueprints/microservices-demo.yaml` is a [Quali Torque](https://docs.qtorque.io)
 blueprint that deploys Online Boutique into its own Kubernetes namespace.
-`.github/workflows/end-to-end-app-flow.yaml` (which calls the shared `knadendla/demo-todo-items/.github/workflows/app-flow.yml`) uses it to test pull requests against
+`.github/workflows/end-to-end-app-flow.yaml` (which calls the shared `knadendla/my-release-workflows/.github/workflows/app-flow.yml`) uses it to test pull requests against
 a real running environment.
 
 ## Blueprint flow
@@ -31,9 +31,9 @@ redeploy only that service.
 `.github/workflows/end-to-end-app-flow.yaml` (**End-to-end app flow** in the Actions tab) runs on every push to
 `demo-baseline-v1` and every pull request. It holds only this app's settings and calls the shared
 flow that every app repo uses,
-[`demo-todo-items/.github/workflows/app-flow.yml`](https://github.com/knadendla/demo-todo-items/blob/main/.github/workflows/app-flow.yml).
+[`my-release-workflows/.github/workflows/app-flow.yml`](https://github.com/knadendla/my-release-workflows/blob/main/.github/workflows/app-flow.yml).
 **How the flow works** (stages, automatic merge or approval hold, CVE gate, Linear check, every
-setting) **is in [`demo-todo-items/docs/app-flow.md`](https://github.com/knadendla/demo-todo-items/blob/main/docs/app-flow.md).**
+setting) **is in [`my-release-workflows/docs/app-flow.md`](https://github.com/knadendla/my-release-workflows/blob/main/docs/app-flow.md).**
 
 ## What is specific to this app
 
